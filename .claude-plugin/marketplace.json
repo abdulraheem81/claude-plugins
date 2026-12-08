@@ -1,0 +1,19 @@
+{
+  "name": "abdulraheem81-plugins",
+  "owner": { "name": "abdulraheem81" },
+  "metadata": { "description": "Local image-generation plugins for Claude on macOS." },
+  "plugins": [
+    {
+      "name": "draw-things",
+      "source": "./plugins/draw-things",
+      "description": "Generate images locally with the Draw Things app through its HTTP API; saves full-size PNGs and returns previews.",
+      "version": "0.1.0"
+    },
+    {
+      "name": "image-playground",
+      "source": "./plugins/image-playground",
+      "description": "Generate images with Apple's Image Playground (Apple Intelligence) through a Shortcuts shortcut; saves images and returns previews.",
+      "version": "0.1.0"
+    }
+  ]
+}

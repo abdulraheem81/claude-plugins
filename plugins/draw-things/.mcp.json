@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "draw-things": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/index.mjs"],
+      "env": {
+        "DRAW_THINGS_URL": "http://127.0.0.1:7860",
+        "DRAW_THINGS_OUTPUT_DIR": "~/Pictures/DrawThings"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "draw-things",
+  "version": "0.1.0",
+  "description": "Generate images locally with the Draw Things app on your Mac through its HTTP API, save them full size to a folder, and bring them back into the chat.",
+  "author": {
+    "name": "Draw Things plugin user"
+  },
+  "keywords": ["draw-things", "stable-diffusion", "image-generation", "local", "mac"]
+}
