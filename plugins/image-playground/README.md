@@ -29,6 +29,8 @@ Apple doesn't let other apps call Image Playground directly anymore, so this plu
 
 Then ask Claude: "Is Image Playground ready?"
 
+**Or let Claude do it:** ask Claude to "install the Image Playground shortcut". The plugin builds the shortcut, signs it with macOS (this needs internet and iCloud), and opens it. You press **Add Shortcut**, then check that the Create Image description shows the blue **Text** token. Apple doesn't document that action's settings, so in some cases you may need to click the description and pick **Text** yourself.
+
 ## Settings
 
 Set these in `.mcp.json` under `env`:

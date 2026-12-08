@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 const SERVER_NAME = 'image-playground';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = '0.2.0';
 const SHORTCUT = process.env.IMAGE_PLAYGROUND_SHORTCUT || 'Claude Image Playground';
 const OUTPUT_DIR = expandHome(process.env.IMAGE_PLAYGROUND_OUTPUT_DIR || '~/Pictures/ImagePlayground');
 const DEFAULT_WAIT_S = clampNum(Number(process.env.IMAGE_PLAYGROUND_WAIT_SECONDS || 45), 0, 55);
@@ -200,6 +200,91 @@ async function jobReport(job) {
   return content;
 }
 
+// ---------- shortcut installer ----------
+// Builds the generation shortcut as a plist, signs it with `shortcuts sign`, and opens it so the
+// user only has to press "Add Shortcut". The Image Playground action is the App Intent
+// com.apple.GenerativePlaygroundApp.GenerateImageIntent; its parameter names are not documented,
+// so the prompt is wired to several likely keys (unknown keys are ignored by Shortcuts).
+const CREATE_IMAGE_ID = 'com.apple.GenerativePlaygroundApp.GenerateImageIntent';
+const PROMPT_KEYS = ['prompt', 'description', 'text', 'concept', 'imageDescription'];
+
+function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function plist(v, ind = '') {
+  const n = ind + '\t';
+  if (v === true) return `${ind}<true/>`;
+  if (v === false) return `${ind}<false/>`;
+  if (typeof v === 'number') return Number.isInteger(v) ? `${ind}<integer>${v}</integer>` : `${ind}<real>${v}</real>`;
+  if (typeof v === 'string') return `${ind}<string>${xmlEsc(v)}</string>`;
+  if (Array.isArray(v)) return v.length ? `${ind}<array>\n${v.map((x) => plist(x, n)).join('\n')}\n${ind}</array>` : `${ind}<array/>`;
+  const keys = Object.keys(v);
+  if (!keys.length) return `${ind}<dict/>`;
+  return `${ind}<dict>\n${keys.map((k) => `${n}<key>${xmlEsc(k)}</key>\n${plist(v[k], n)}`).join('\n')}\n${ind}</dict>`;
+}
+
+function buildShortcutPlist() {
+  const textUUID = randomUUID().toUpperCase();
+  const imageUUID = randomUUID().toUpperCase();
+  const tokenFrom = (uuid, name) => ({
+    Value: { string: '￼', attachmentsByRange: { '{0, 1}': { Type: 'ActionOutput', OutputUUID: uuid, OutputName: name } } },
+    WFSerializationType: 'WFTextTokenString',
+  });
+  const createParams = { UUID: imageUUID };
+  for (const k of PROMPT_KEYS) createParams[k] = tokenFrom(textUUID, 'Text');
+  createParams.AppIntentDescriptor = { BundleIdentifier: 'com.apple.GenerativePlaygroundApp', Name: 'Image Playground', AppIntentIdentifier: 'GenerateImageIntent' };
+  const workflow = {
+    WFWorkflowMinimumClientVersion: 900,
+    WFWorkflowMinimumClientVersionString: '900',
+    WFWorkflowClientVersion: '2607.0',
+    WFWorkflowHasShortcutInputVariables: true,
+    WFWorkflowIcon: { WFWorkflowIconStartColor: 4282601983, WFWorkflowIconGlyphNumber: 59511 },
+    WFWorkflowImportQuestions: [],
+    WFWorkflowTypes: [],
+    WFWorkflowInputContentItemClasses: ['WFStringContentItem', 'WFGenericFileContentItem'],
+    WFWorkflowNoInputBehavior: { Name: 'WFWorkflowNoInputBehaviorAskForInput', Parameters: { ItemClass: 'WFStringContentItem' } },
+    WFWorkflowOutputContentItemClasses: [],
+    WFWorkflowActions: [
+      { WFWorkflowActionIdentifier: 'is.workflow.actions.detect.text', WFWorkflowActionParameters: { UUID: textUUID, WFInput: { Value: { Type: 'ExtensionInput' }, WFSerializationType: 'WFTextTokenAttachment' } } },
+      { WFWorkflowActionIdentifier: CREATE_IMAGE_ID, WFWorkflowActionParameters: createParams },
+      { WFWorkflowActionIdentifier: 'is.workflow.actions.output', WFWorkflowActionParameters: { WFOutput: tokenFrom(imageUUID, 'Image'), WFNoOutputSurfaceBehavior: 'Do Nothing' } },
+    ],
+  };
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${plist(workflow)}\n</plist>\n`;
+}
+
+async function installShortcut(overwrite) {
+  requireMac();
+  if (!overwrite && await shortcutExists()) {
+    return { installed: false, message: `A shortcut named "${SHORTCUT}" already exists. Pass overwrite: true to create a fresh copy (Shortcuts will add it alongside; delete the old one so the names match exactly).` };
+  }
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ip-shortcut-'));
+  const xml = path.join(dir, 'unsigned.plist');
+  const unsigned = path.join(dir, 'unsigned.shortcut');
+  const signed = path.join(dir, `${SHORTCUT}.shortcut`);
+  await fsp.writeFile(xml, buildShortcutPlist(), 'utf8');
+  let r = await run('plutil', ['-convert', 'binary1', '-o', unsigned, xml], 30);
+  if (r.code !== 0) throw new Error(`Could not build the shortcut file: ${(r.err || r.out).trim()}`);
+  let mode = 'anyone';
+  r = await run('shortcuts', ['sign', '--mode', 'anyone', '--input', unsigned, '--output', signed], 120);
+  if (r.code !== 0 || !fs.existsSync(signed)) {
+    mode = 'people-who-know-me';
+    r = await run('shortcuts', ['sign', '--mode', 'people-who-know-me', '--input', unsigned, '--output', signed], 120);
+  }
+  if (r.code !== 0 || !fs.existsSync(signed)) throw new Error(`macOS could not sign the shortcut: ${(r.err || r.out).trim() || 'unknown error'}. Signing needs an internet connection and being signed in to iCloud.`);
+  r = await run('open', [signed], 30);
+  if (r.code !== 0) throw new Error(`Signed the shortcut but could not open it: ${(r.err || r.out).trim()}. The file is at ${signed}; double-click it to import.`);
+  return {
+    installed: 'pending_user_confirmation',
+    signed_with: mode,
+    file: signed,
+    next_steps: [
+      `Shortcuts should now show a window for "${SHORTCUT}". Press "Add Shortcut".`,
+      'Open the new shortcut and check the "Create Image" action: its description should show the blue "Text" token from "Get Text from Input". If the description is empty, click it and choose "Text" from the variables bar.',
+      'Set the Create Image style to "Any Style" if it is not already.',
+      'Run it once with some text (the play button) to approve permissions, then ask Claude to check status again.',
+    ],
+  };
+}
+
 // ---------- tools ----------
 const STYLE_DESC = 'Optional style, appended to the prompt as "in <style> style". Image Playground presets: animation, illustration, sketch; with "Any Style" in the shortcut you can also name others, e.g. photorealistic, oil painting, watercolor.';
 
@@ -213,9 +298,19 @@ const TOOLS = [
       const exists = await shortcutExists();
       const active = [...jobs.values()].filter((j) => j.status === 'queued' || j.status === 'running').map((j) => ({ job_id: j.id, status: j.status, items: j.items.length }));
       const result = { ready: exists, shortcut: SHORTCUT, output_folder: OUTPUT_DIR, active_jobs: active };
-      if (!exists) result.setup_steps = SETUP_STEPS;
+      if (!exists) { result.setup_steps = SETUP_STEPS; result.automatic_setup = 'Or call imageplayground_install_shortcut to create the shortcut automatically (the user presses "Add Shortcut").'; }
       return [{ type: 'text', text: JSON.stringify(result, null, 2) }];
     },
+  },
+  {
+    name: 'imageplayground_install_shortcut',
+    description: 'Create the generation shortcut automatically: builds it, signs it with macOS, and opens it in Shortcuts so the user only presses "Add Shortcut". Use when imageplayground_status reports ready: false and the user wants it set up for them.',
+    inputSchema: {
+      type: 'object',
+      properties: { overwrite: { type: 'boolean', description: 'Create it even if a shortcut with that name exists (default false).' } },
+      additionalProperties: false,
+    },
+    handler: async (args) => [{ type: 'text', text: JSON.stringify(await installShortcut(Boolean(args.overwrite)), null, 2) }],
   },
   {
     name: 'imageplayground_generate',

@@ -1,7 +1,11 @@
 {
   "name": "abdulraheem81-plugins",
-  "owner": { "name": "abdulraheem81" },
-  "metadata": { "description": "Local image-generation plugins for Claude on macOS." },
+  "owner": {
+    "name": "abdulraheem81"
+  },
+  "metadata": {
+    "description": "Local image-generation plugins for Claude on macOS."
+  },
   "plugins": [
     {
       "name": "draw-things",
@@ -13,7 +17,7 @@
       "name": "image-playground",
       "source": "./plugins/image-playground",
       "description": "Generate images with Apple's Image Playground (Apple Intelligence) through a Shortcuts shortcut; saves images and returns previews.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "image-playground",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generate images with Apple's Image Playground (Apple Intelligence) on your Mac through a Shortcuts shortcut, save them to a folder, and bring previews back into the chat.",
   "author": { "name": "Image Playground plugin user" },
   "keywords": ["image-playground", "apple-intelligence", "shortcuts", "image-generation", "mac"]

@@ -12,6 +12,7 @@ The `image-playground` connector in this plugin runs on the user's Mac. It gener
 | Tool | Use it to |
 |------|-----------|
 | `imageplayground_status` | Check the shortcut exists; returns setup steps if not |
+| `imageplayground_install_shortcut` | Build, sign and open the shortcut so the user only presses "Add Shortcut" |
 | `imageplayground_generate` | Make one image (optional `style`) |
 | `imageplayground_generate_batch` | Queue many prompts; they run one after another |
 | `imageplayground_job_status` | Wait for a running job and collect previews |
@@ -20,7 +21,7 @@ The `image-playground` connector in this plugin runs on the user's Mac. It gener
 
 ## Workflow
 
-1. On the first request in a conversation, call `imageplayground_status`. If `ready` is false, walk the user through `setup_steps` in plain language, one step at a time, and stop until they say it's done.
+1. On the first request in a conversation, call `imageplayground_status`. If `ready` is false, offer two options: create it automatically with `imageplayground_install_shortcut`, or build it by hand by following `setup_steps`. After the installer runs, relay its `next_steps` plainly: press Add Shortcut, check that Create Image's description holds the Text token, set Any Style, and run it once. Wait for the user to confirm, then call `imageplayground_status` again.
 2. For two or more images, use `imageplayground_generate_batch`. Give each item a short `name` for readable file names.
 3. When a result has status `running` or `queued`, keep calling `imageplayground_job_status` with the `job_id` until status is `done`. While polling, give the user brief progress updates (e.g. "2 of 4 done").
 4. When finished, list what was made with one line per image and say where the files are saved.
